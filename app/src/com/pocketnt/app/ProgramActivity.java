@@ -114,6 +114,7 @@ public final class ProgramActivity extends PanelActivity {
         addAwakeButton();
 
         addKeyboardSwitches();
+        addPenButton();
         addScreenKeysButton();
         addDockButton();
         addCaptureButton();

@@ -58,6 +58,21 @@ scroll, down to go on in the page, or hold it to scroll further, and tap the whe
 outside mouse or pen hides the drawn pointer and points for itself. *Mouse* again goes back to touching the desktop
 directly; the choice is remembered. While the mouse is on, the three- and four-finger gestures above do not apply.
 
+## Pen
+
+A pen that Android knows as one, such as the S Pen of a Galaxy Ultra, points and presses by itself, and its button is the right one. Most phones take
+any pen for a finger. For those there is *Pen* in the menu, below *More*:
+
+| You do | Windows gets |
+| --- | --- |
+| tap | a click |
+| the pen moves | the left button held, from where the pen came down: it draws, writes or selects |
+| long press | a right click |
+| two fingers | zoom, moving the picture, and scrolling |
+
+A hand that rests on the screen before the pen comes, or while it draws, is left out. Programs get a mouse, so a line is as thick however hard you
+press. *Pen* again goes back to scrolling with one finger; the choice is remembered. *Mouse* and *Pen* turn each other off.
+
 ## Keyboard, mouse and trackpad
 
 What you connect to the phone works in Windows. On a trackpad two fingers scroll, and moving them apart or together zooms, where the program can

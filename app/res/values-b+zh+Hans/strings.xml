@@ -138,6 +138,9 @@
     <string name="display_apply">应用</string>
     <string name="display_restart_about">新的显示缩放将在重新启动 Windows 后生效。</string>
     <string name="bar_mouse">鼠标</string>
+    <string name="bar_pen">手写笔</string>
+    <string name="pen_on">手写笔会直接绘制和选择。双指滚动和缩放。长按：右键。</string>
+    <string name="pen_off">手写笔又像手指一样滚动。</string>
     <string name="bar_capture">鼠标和触控板只给 Windows 用</string>
     <string name="capture_on">现在触控板的三指、四指手势和屏幕边缘都归 Windows。点一下屏幕，或点任务栏上的菜单按钮，就能拿回指针。</string>
     <string name="capture_off">鼠标重新和 Android 共用。</string>

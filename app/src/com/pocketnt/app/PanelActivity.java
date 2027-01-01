@@ -1326,6 +1326,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (mouseDock == null || panel == null) return;
         matchScreenKeys();
         mouseDock.setVisibility(!externalKeysShown() && panel.mouseMode() && wantsDock() && !keyboardShown && !softShown() && bar.getVisibility() != View.VISIBLE ? View.VISIBLE : View.GONE);
+        if (penButton != null) penButton.setText(panel.penMode() ? "\u2713 " + getString(R.string.bar_pen) : getString(R.string.bar_pen));
         if (dockButton == null) return;
         dockButton.setVisibility(panel.mouseMode() ? View.VISIBLE : View.GONE);
         if (pointerButton != null) {
@@ -1335,7 +1336,19 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
     }
 
-    private TextView dockButton, screenKeysButton;
+    private TextView dockButton, screenKeysButton, penButton;
+
+    /** For a pen that Android takes for a finger: it draws and selects at once, and two fingers scroll. */
+    protected void addPenButton() {
+        penButton = barButton(R.string.bar_pen, R.drawable.ic_menu_pen, () -> {
+            if (panel == null) return;
+            boolean on = !panel.penMode();
+            panel.setPenMode(on);
+            refreshMouseDock();
+            Toast.makeText(this, on ? R.string.pen_on : R.string.pen_off, Toast.LENGTH_LONG).show();
+        });
+        refreshMouseDock();
+    }
 
     private void matchScreenKeys() {
         if (screenKeys == null) return;  // the bar is made first

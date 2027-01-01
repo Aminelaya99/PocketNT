@@ -150,6 +150,9 @@
     <string name="display_apply">Apply</string>
     <string name="display_restart_about">The new display scale will take effect once Windows restarts.</string>
     <string name="bar_mouse">Mouse</string>
+    <string name="bar_pen">Pen</string>
+    <string name="pen_on">The pen draws and selects at once. Two fingers scroll and zoom. Press long: right button.</string>
+    <string name="pen_off">The pen scrolls like a finger again.</string>
     <string name="bar_capture">Mouse and trackpad for Windows only</string>
     <string name="capture_on">Three and four fingers on the trackpad, and the edges of the screen, are for Windows now. Tap the screen, or the menu button of the taskbar, to get the pointer back.</string>
     <string name="capture_off">The mouse is shared with Android again.</string>

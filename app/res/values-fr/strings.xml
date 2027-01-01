@@ -141,6 +141,9 @@
     <string name="display_apply">Appliquer</string>
     <string name="display_restart_about">La nouvelle échelle sera appliquée au redémarrage de Windows.</string>
     <string name="bar_mouse">Souris</string>
+    <string name="bar_pen">Stylet</string>
+    <string name="pen_on">Le stylet dessine et sélectionne aussitôt. Deux doigts : défiler et zoomer. Appui long : bouton droit.</string>
+    <string name="pen_off">Le stylet fait de nouveau défiler, comme un doigt.</string>
     <string name="bar_capture">Souris et pavé tactile pour Windows seulement</string>
     <string name="capture_on">Les gestes à trois et quatre doigts sur le pavé tactile et les bords de l\'écran sont maintenant réservés à Windows. Touchez l\'écran ou le bouton de menu de la barre des tâches pour récupérer le pointeur.</string>
     <string name="capture_off">La souris est de nouveau partagée avec Android.</string>

@@ -269,6 +269,9 @@
     <string name="gpu_off">الصور غير صحيحة؟ ارسم بدون معالج الرسوميات</string>
     <string name="gpu_next_start">يسري من التشغيل القادم لويندوز</string>
     <string name="bar_mouse">الفأرة</string>
+    <string name="bar_pen">القلم</string>
+    <string name="pen_on">القلم يرسم ويحدد مباشرة. إصبعان للتمرير والتكبير. ضغط مطوّل: الزر الأيمن.</string>
+    <string name="pen_off">عاد القلم يمرّر الصفحة مثل الإصبع.</string>
     <string name="bar_capture">الفأرة ولوحة اللمس لنظام Windows فقط</string>
     <string name="capture_on">إيماءات الأصابع الثلاثة والأربعة على لوحة اللمس وحواف الشاشة أصبحت لنظام Windows. المس الشاشة أو زر القائمة في شريط المهام لاستعادة المؤشر.</string>
     <string name="capture_off">عادت الفأرة مشتركة مع Android.</string>

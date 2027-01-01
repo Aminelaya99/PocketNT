@@ -557,7 +557,8 @@ final class PanelView extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (link == null) return true;
         if (e.isFromSource(InputDevice.SOURCE_MOUSE)) return onMouse(e);
-        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS) return onPen(e);
+        int tool = e.getToolType(0);
+        if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) return onPen(e);
         if (mouseMode) {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN && hardwarePointer) {
                 hardwarePointer = false;
@@ -566,6 +567,8 @@ final class PanelView extends View {
             return onTouchMouse(e);
         }
         if (multiActive) return onMultiGesture(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) asPen = penMode();
+        if (asPen && onPenTip(e)) return true;
         if (e.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN && e.getPointerCount() >= 3) {
             startMultiGesture(e);
             return true;
@@ -580,12 +583,7 @@ final class PanelView extends View {
                 fling.forceFinished(true);
                 speed.clear();
                 speed.addMovement(e);
-                downX = atX = x;
-                downY = atY = y;
-                downTime = SystemClock.uptimeMillis();
-                doing = Doing.WAITING;
-                press(x, y, 0);  // what is there says what a finger does
-                postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+                comesDown(x, y);
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
                 removeCallbacks(longPress);
@@ -644,14 +642,9 @@ final class PanelView extends View {
                 removeCallbacks(decide);
                 switch (doing) {
                     case WAITING:
-                        tap(x, y);
-                        break;
                     case HELD:
-                        click(downX, downY, 2);
-                        break;
                     case DRAGGING:
-                        press(x, y, 1);
-                        press(x, y, 0);
+                        goesUp(x, y);
                         break;
                     case SCROLLING:
                         speed.computeCurrentVelocity(1000);
@@ -675,6 +668,28 @@ final class PanelView extends View {
         }
     }
 
+    private void comesDown(float x, float y) {
+        removeCallbacks(longPress);
+        downX = atX = x;
+        downY = atY = y;
+        downTime = SystemClock.uptimeMillis();
+        doing = Doing.WAITING;
+        press(x, y, 0);  // what is there says what a finger does
+        postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
+    }
+
+    /** One that did not scroll is gone. */
+    private void goesUp(float x, float y) {
+        if (doing == Doing.WAITING) {
+            tap(x, y);
+        } else if (doing == Doing.HELD) {
+            click(downX, downY, 2);
+        } else {
+            press(x, y, 1);
+            press(x, y, 0);
+        }
+    }
+
     private void click(float x, float y, int button) {
         link.click((int) toDesktopX(x), (int) toDesktopY(y), button);
     }
@@ -682,7 +697,7 @@ final class PanelView extends View {
     private void tap(float x, float y) {
         long now = SystemClock.uptimeMillis();
         // The second tap of a double click is where the first was.
-        if (now - tapTime < 400 && Math.hypot(x - tapX, y - tapY) < slop * 3) {
+        if (now - tapTime < 400 && Math.hypot(x - tapX, y - tapY) < (asPen ? slop : slop * 3)) {
             x = tapX;
             y = tapY;
         }
@@ -845,25 +860,111 @@ final class PanelView extends View {
         return v * getResources().getDisplayMetrics().density;
     }
 
+    // ---- A pen that the screen takes for a finger ----
+    //
+    // Most phones have no digitizer: whatever pen touches them is a finger to Android. With "Pen" in the menu on, one that
+    // moves draws at once wherever it is, and does not scroll; two scroll and zoom as before. A hand may rest on the screen.
+
+    static final String PREF_PEN = "pen mode";
+
+    private boolean asPen;    // what touches now is a pen
+    private int penTip = -1;  // its pointer's id
+
+    boolean penMode() {
+        return getContext().getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean(PREF_PEN, false);
+    }
+
+    void setPenMode(boolean on) {
+        getContext().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean(PREF_PEN, on).apply();
+        if (on && mouseMode && !externalTouchpad) applyMouseMode(false, true);  // that has touches for itself
+    }
+
+    /** Whether this was the pen's. Two fingers, and what begins and ends as for a finger, are left to onTouchEvent. */
+    private boolean onPenTip(MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        boolean one = doing == Doing.WAITING || doing == Doing.HELD || doing == Doing.DRAGGING;
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                penTip = e.getPointerId(0);
+                return false;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // A hand that comes down while the pen draws. Two fingers come at nearly the same time.
+                if (doing == Doing.DRAGGING && SystemClock.uptimeMillis() - downTime > 150) return true;
+                // What was there and did not move is the hand, and this the pen.
+                if (doing != Doing.HELD && doing != Doing.NOTHING) return false;
+                penTip = e.getPointerId(index);
+                comesDown(e.getX(index), e.getY(index));
+                return true;
+            case MotionEvent.ACTION_MOVE: {
+                if (!one) return doing == Doing.NOTHING;
+                int i = e.findPointerIndex(penTip);
+                if (i < 0) return true;
+                if (doing != Doing.DRAGGING) {
+                    if (Math.hypot(e.getX(i) - downX, e.getY(i) - downY) <= slop / 2f) return true;
+                    removeCallbacks(longPress);
+                    doing = Doing.DRAGGING;
+                    press(downX, downY, 1);
+                }
+                // All the places since the last event, or a fast curve has corners.
+                for (int h = 0; h < e.getHistorySize(); h++) press(e.getHistoricalX(i, h), e.getHistoricalY(i, h), 1);
+                atX = e.getX(i);
+                atY = e.getY(i);
+                press(atX, atY, 1);
+                return true;
+            }
+            case MotionEvent.ACTION_POINTER_UP:
+                if (!one) return doing == Doing.NOTHING;
+                if (e.getPointerId(index) == penTip) {  // the hand stays
+                    removeCallbacks(longPress);
+                    goesUp(e.getX(index), e.getY(index));
+                    doing = Doing.NOTHING;
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
     // ---- A pen and a mouse ----
+
+    /** Samsung's own actions for an S Pen whose button is down: 211 to 214 are down, up, move and cancel. */
+    private static final int SPEN_DOWN = 211, SPEN_CANCEL = 214;
+
+    private boolean penRests;  // on the place of the tap before, for a double click
 
     /** A pen points where it is, and presses when it touches. */
     private boolean onPen(MotionEvent e) {
         int action = e.getActionMasked();
+        boolean second = (e.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
+        if (action >= SPEN_DOWN && action <= SPEN_CANCEL) {
+            action -= SPEN_DOWN;  // Android's are in the same order
+            second = true;
+        }
+        float x = e.getX(), y = e.getY();
         if (action == MotionEvent.ACTION_DOWN) {
             requestFocus();
             touched.run();
+            penRests = SystemClock.uptimeMillis() - tapTime < 400;
         }
         if (!hardwarePointer) {
             hardwarePointer = true;
             if (mouseMode) invalidate();
         }
+        // The second tap of a double click is where the first was; a hand is not as still as Windows wants it.
+        if (penRests && Math.hypot(x - tapX, y - tapY) > slop) penRests = false;
+        if (penRests) {
+            x = tapX;
+            y = tapY;
+        }
         boolean down = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE;
-        boolean second = (e.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
-        press(e.getX(), e.getY(), down ? second ? 2 : 1 : 0);
+        int button = second ? 2 : 1;
+        // All the places since the last event, or a fast curve has corners.
+        if (action == MotionEvent.ACTION_MOVE && !penRests)
+            for (int h = 0; h < e.getHistorySize(); h++) press(e.getHistoricalX(h), e.getHistoricalY(h), button);
+        press(x, y, down ? button : 0);
         if (action == MotionEvent.ACTION_UP) {
-            tapX = e.getX();
-            tapY = e.getY();
+            tapX = x;
+            tapY = y;
             tapTime = SystemClock.uptimeMillis();
             postDelayed(matchKeyboard, 250);
         }
@@ -1164,6 +1265,7 @@ final class PanelView extends View {
 
     void toggleMouse() {
         if (externalTouchpad) return;  // external output always uses touchpad/mouse mode
+        if (!mouseMode) setPenMode(false);
         applyMouseMode(!mouseMode, true);
     }
 
