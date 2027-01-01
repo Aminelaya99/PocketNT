@@ -26,7 +26,7 @@ static constexpr UINT_PTR kSlide = 1, kGlide = 2;
 static constexpr ULONGLONG kSlideTime = 100;  // ms
 
 static HWND g_window;
-static bool g_shown, g_looking, g_stale;
+static bool g_shown, g_looking;
 static std::vector<Program> g_all;
 static std::vector<std::wstring> g_pins;
 static std::wstring g_typed;
@@ -335,8 +335,7 @@ static void show() {
     SetForegroundWindow(g_window);
     SetFocus(g_window);
     SetTimer(g_window, kSlide, 15, nullptr);
-    if (g_stale) look();  // for next time: what was installed since
-    g_stale = true;
+    look();  // what was installed since, also before the first time: it comes into the open menu
 }
 
 static void launch(int item) {

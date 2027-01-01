@@ -4,6 +4,7 @@
 
 - **Packages of apps (.msix, .appx, and bundles of them) install with a double tap**, if there is an ordinary desktop program in them, as in PowerShell's. It goes into the user's own programs and into Start, and a newer
   package replaces it. Apps made for the app platform of Windows, those with windows of the Windows App SDK that do not bring it, and packages that the Store has encrypted still cannot run; PocketNT says so now ([#260](https://github.com/everettjf/PocketNT/issues/260)).
+- **A program that was just installed is in Start at once**, also when Start had not been opened since PocketNT began.
 - **Dev-C++ shows what a program prints.** So does every console program that a 32-bit program starts in a console of its own ([#396](https://github.com/everettjf/PocketNT/issues/396)).
 - **Phone mode**: PocketNT can open with a home screen of large icons instead of the desktop, with the programs that are open below them. It is in the menu, below *More*.
 - **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
