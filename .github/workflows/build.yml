@@ -102,13 +102,27 @@ jobs:
           echo "/opt/llvm-mingw/bin" >> "$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "build-tools;36.0.0" "platforms;android-36" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - name: The key of the test builds so far, so that each updates the one before
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: test-key
       - name: Make a key to sign with
         run: |
           mkdir -p ~/.android
+          [ ! -f ~/.android/debug.keystore ] || exit 0
           keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug"
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
       - name: Build
         run: ./scripts/build_apk.sh
+      - name: It is the app that was meant
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/36.0.0)
+          "$bt/aapt2" dump badging build-apk/PocketNT.apk | tee said | head -5
+          grep -q "^package: name='com.pocketnt.app.test'" said
+          "$bt/apksigner" verify --print-certs build-apk/PocketNT.apk
+          unzip -l build-apk/PocketNT.apk > files
+          for f in lib/arm64-v8a/libpocketnt.so lib/arm64-v8a/libpntgpu.so lib/arm64-v8a/libpntsetup.so assets/pntshell.exe assets/pntd3d.dll assets/pntd3d64.dll assets/pntd3d32.dll classes.dex; do grep -q " $f$" files; done
       - uses: actions/upload-artifact@v4
         with:
           name: PocketNT-debug
