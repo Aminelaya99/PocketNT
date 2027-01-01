@@ -68,6 +68,7 @@ final class Session implements Link.Listener {
     private Link link;                    // the running session
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
+    private AppsActivity home;            // of phone mode
     private volatile boolean pointerHeld;  // by a game, as last told
     private volatile Rect cursorClip;     // what the desktop was last told of it
     private final List<ProgramActivity> programs = new ArrayList<>();
@@ -295,7 +296,20 @@ final class Session implements Link.Listener {
         if (external.isActive()) return;  // keep Windows alive on the external monitor
         showDesktop(0, 0, 0);
         // Without the desktop and without a window there is nothing to come back to, unless nobody has closed it.
-        if (programs.isEmpty() && !sleep.keep() && !(running() && a.displayGone())) stop();
+        if (programs.isEmpty() && home == null && !sleep.keep() && !(running() && a.displayGone())) stop();
+    }
+
+    /** The home screen of phone mode: Windows goes on while it is there, so that the next program need not wait for it. */
+    void attach(AppsActivity a) {
+        home = a;
+    }
+
+    void detach(AppsActivity a) {
+        if (home != a) return;
+        home = null;
+        if (a.isChangingConfigurations() || !running()) return;  // another one comes
+        if (programs.isEmpty() && desktop == null && windows.isEmpty() && !sleep.keep()
+                && a.getWindowManager().getDefaultDisplay().isValid()) stop();
     }
 
     void attach(ProgramActivity a) {
@@ -306,7 +320,7 @@ final class Session implements Link.Listener {
         programs.remove(a);
         starting.remove(a);
         if (front == a) front = null;
-        if (programs.isEmpty() && desktop == null && windows.isEmpty() && !sleep.keep() && !(running() && a.displayGone())) stop();
+        if (programs.isEmpty() && desktop == null && home == null && windows.isEmpty() && !sleep.keep() && !(running() && a.displayGone())) stop();
     }
 
     PanelActivity visiblePanel() {
@@ -357,6 +371,11 @@ final class Session implements Link.Listener {
     Window windowOf(String program) {
         if (running()) for (Window w : windows.values()) if (w.program.equalsIgnoreCase(program)) return w;
         return null;
+    }
+
+    /** All of them, in the order in which they came. */
+    List<Window> openWindows() {
+        return running() ? new ArrayList<>(windows.values()) : new ArrayList<>();
     }
 
     /** Has the shell write down which programs there are; see {@link WindowsApps}. */
@@ -453,7 +472,7 @@ final class Session implements Link.Listener {
     }
 
     /** Shows a window alone, or goes to where it is shown already. */
-    void bringUp(PanelActivity from, long hwnd) {
+    void bringUp(Context from, long hwnd) {
         for (ProgramActivity p : programs) {
             if (p.hwnd() != hwnd) continue;
             for (ActivityManager.AppTask t : app.getSystemService(ActivityManager.class).getAppTasks())

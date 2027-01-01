@@ -145,6 +145,7 @@
     <string name="bar_shortcut">添加到主屏幕</string>
     <string name="bar_start_home">把“开始”添加到主屏幕</string>
     <string name="bar_start_listed">在 Android 应用列表中显示“开始”</string>
+    <string name="bar_phone">手机模式</string>
     <string name="bar_storage">手机存储</string>
     <string name="bar_usb_optical">USB 光驱</string>
     <string name="usb_none">未检测到 USB 光驱。</string>
@@ -296,6 +297,9 @@
     <string name="apps_desktop">桌面</string>
     <string name="apps_off">关闭 Windows？程序中未保存的内容会丢失。</string>
     <string name="apps_none">Windows 桌面启动一次后，这里会列出已安装的程序。</string>
+    <string name="apps_open">已打开的程序</string>
+    <string name="apps_pin">固定</string>
+    <string name="apps_unpin">取消固定</string>
 
     <string name="bar_32">32 位程序</string>
     <string name="add32_here">Windows 现在也能运行 32 位程序了。所需的文件就在手机上的 Windows 安装文件里，会占用 %1$s 空间。</string>

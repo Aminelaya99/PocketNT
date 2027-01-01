@@ -142,6 +142,10 @@ program on the home screen. *Start on the Home screen*, in the menu below *More*
 *Start among Android's apps*, below it, shows it in the list of apps as well, as until then.
 The list comes from Start: it is there after the desktop has started once.
 
+**Phone mode**, in the same menu, makes this what PocketNT opens with, like the home screen of a phone: all programs as large icons, and below them those that
+are open, to go back to or to close. A long press has a menu to pin a program at the top or to put it on the phone's home screen. Windows goes on running
+while this screen is there; the button with the power sign turns it off. *Desktop* leads to the desktop, and the button with three dots ends the mode.
+
 ## Files
 
 A double tap opens a file in the best program that is installed: videos and music in VLC, pages and PDFs in Chrome, text in Notepad++ or

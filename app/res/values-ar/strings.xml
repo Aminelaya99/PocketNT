@@ -136,6 +136,7 @@
     <string name="bar_shortcut">إضافة إلى الشاشة الرئيسية</string>
     <string name="bar_start_home">قائمة ابدأ على الشاشة الرئيسية</string>
     <string name="bar_start_listed">قائمة ابدأ بين تطبيقات Android</string>
+    <string name="bar_phone">وضع الهاتف</string>
     <string name="bar_storage">ملفات الهاتف</string>
     <string name="bar_again">تثبيت ويندوز من جديد</string>
     <string name="bar_log">السجل</string>
@@ -287,6 +288,9 @@
     <string name="apps_desktop">سطح المكتب</string>
     <string name="apps_off">هل تريد إيقاف ويندوز؟ سيضيع ما لم تحفظه البرامج.</string>
     <string name="apps_none">تظهر البرامج هنا بعد تشغيل سطح مكتب ويندوز مرة واحدة.</string>
+    <string name="apps_open">البرامج المفتوحة</string>
+    <string name="apps_pin">تثبيت في الأعلى</string>
+    <string name="apps_unpin">إلغاء التثبيت</string>
     <string name="language_name">العربية</string>
     <string name="language_app">لغة التطبيق</string>
     <string name="language_phone">مثل لغة الهاتف</string>

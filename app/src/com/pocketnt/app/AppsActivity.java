@@ -4,13 +4,16 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,14 +27,18 @@ import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -39,9 +46,13 @@ import java.util.Locale;
 /**
  * Start, as an app of Android: the programs of Windows, with those pinned there first. A tap opens one in an Android
  * window, and starts Windows for it if need be, without the desktop; a long press puts it on the home screen.
+ *
+ * In phone mode it is what the app opens with, like the home screen of a phone: all programs as large icons, and below
+ * them those that are open. A long press has a menu then. Windows goes on while it is there.
  */
 public final class AppsActivity extends Activity {
     private static final int CELL = 84, WIDEST = 640;
+    private static final String PHONE = "phone mode", PINNED = "phone pinned";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<WindowsApps.App> all = new ArrayList<>();
@@ -55,6 +66,25 @@ public final class AppsActivity extends Activity {
     private int columns = 4;
     private long read = -1;  // which list is shown: when its file was written
     private boolean reading;
+    private boolean phone;
+    private LinearLayout open;  // the programs that are open
+    private String opened = "";  // what it shows
+
+    static boolean phoneMode(Context ctx) {
+        return prefs(ctx).getBoolean(PHONE, false);
+    }
+
+    static void setPhoneMode(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean(PHONE, on).apply();
+    }
+
+    static Intent home(Context ctx) {
+        return new Intent(Intent.ACTION_MAIN, null, ctx, AppsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences("app", Context.MODE_PRIVATE);
+    }
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -68,6 +98,11 @@ public final class AppsActivity extends Activity {
             toDesktop();
             finish();
             return;
+        }
+        phone = phoneMode(this);
+        if (phone) Session.get(this).attach(this);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::onBackPressed);
         }
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         back = dark ? 0xFF202020 : 0xFFF3F3F3;
@@ -93,7 +128,7 @@ public final class AppsActivity extends Activity {
         search.setTextSize(14);
         search.setBackground(null);
         search.setSingleLine();
-        search.setPadding(dp(10), 0, 0, 0);
+        search.setPaddingRelative(dp(10), 0, 0, 0);
         search.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -145,6 +180,7 @@ public final class AppsActivity extends Activity {
         middle.addView(nothing, new FrameLayout.LayoutParams(-1, -1));
         page.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        if (phone) page.addView(openPrograms(), new LinearLayout.LayoutParams(-1, -2));
         View edge = new View(this);
         edge.setBackgroundColor(line);
         page.addView(edge, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
@@ -158,7 +194,7 @@ public final class AppsActivity extends Activity {
         desktop.addView(symbol(R.drawable.ic_desktop, ink), new LinearLayout.LayoutParams(dp(20), dp(20)));
         TextView to = text(13, ink);
         to.setText(R.string.apps_desktop);
-        to.setPadding(dp(10), 0, 0, 0);
+        to.setPaddingRelative(dp(10), 0, 0, 0);
         desktop.addView(to);
         desktop.setOnClickListener(v -> toDesktop());
         foot.addView(desktop, new LinearLayout.LayoutParams(-2, dp(44)));
@@ -170,6 +206,7 @@ public final class AppsActivity extends Activity {
         off.setOnClickListener(v -> askToTurnOff());
         power = off;
         foot.addView(off, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        if (phone) foot.addView(moreButton(), new LinearLayout.LayoutParams(dp(44), dp(44)));
         page.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
         // On a wide screen it stays as narrow as Start is.
@@ -191,6 +228,10 @@ public final class AppsActivity extends Activity {
     protected void onStart() {
         super.onStart();
         if (search == null) return;
+        if (phone != phoneMode(this)) {  // changed on the desktop
+            recreate();
+            return;
+        }
         Session.get(this).listPrograms();  // something may have been installed
         look.run();
     }
@@ -201,12 +242,27 @@ public final class AppsActivity extends Activity {
         main.removeCallbacks(look);
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        Session.get(this).detach(this);
+    }
+
+    /** As on a phone's home screen, which Back does not close. */
+    @Override
+    public void onBackPressed() {
+        if (phone && search.length() > 0) search.setText("");
+        else if (phone) moveTaskToBack(true);
+        else finish();
+    }
+
     /** Windows writes the list when it gets to it. */
     private final Runnable look = new Runnable() {
         @Override
         public void run() {
             main.postDelayed(this, 1000);
             power.setVisibility(Session.get(AppsActivity.this).running() ? View.VISIBLE : View.INVISIBLE);
+            if (phone) showOpen();
             File f = WindowsApps.file(AppsActivity.this);
             long written = f.lastModified();  // 0 when there is none
             if (written == read || reading) return;
@@ -239,12 +295,15 @@ public final class AppsActivity extends Activity {
             programs.notifyDataSetChanged();
             return;
         }
-        List<WindowsApps.App> pinned = new ArrayList<>();
-        for (WindowsApps.App a : all) if (a.pinned > 0) pinned.add(a);
-        pinned.sort(Comparator.comparingInt(a -> a.pinned));
+        List<WindowsApps.App> pinned = pinned();
         if (!pinned.isEmpty()) rows.add(R.string.apps_pinned);
-        for (int i = 0; i < pinned.size(); i += columns) rows.add(pinned.subList(i, Math.min(pinned.size(), i + columns)));
+        addGrid(pinned);
         if (!all.isEmpty()) rows.add(R.string.apps_all);
+        if (phone) {
+            addGrid(all);
+            programs.notifyDataSetChanged();
+            return;
+        }
         String last = "";
         for (WindowsApps.App a : all) {
             String letter = letter(a.name);
@@ -252,6 +311,35 @@ public final class AppsActivity extends Activity {
             rows.add(a);
         }
         programs.notifyDataSetChanged();
+    }
+
+    private void addGrid(List<WindowsApps.App> some) {
+        for (int i = 0; i < some.size(); i += columns) rows.add(some.subList(i, Math.min(some.size(), i + columns)));
+    }
+
+    /** Those pinned in Windows' Start, until the user pins others here. */
+    private List<WindowsApps.App> pinned() {
+        List<WindowsApps.App> some = new ArrayList<>();
+        String own = phone ? prefs(this).getString(PINNED, null) : null;
+        if (own == null) {
+            for (WindowsApps.App a : all) if (a.pinned > 0) some.add(a);
+            some.sort(Comparator.comparingInt(a -> a.pinned));
+            return some;
+        }
+        for (String path : own.split("\n")) for (WindowsApps.App a : all) if (a.path.equalsIgnoreCase(path)) some.add(a);
+        return some;
+    }
+
+    private void pin(WindowsApps.App a, boolean on) {
+        List<String> paths = new ArrayList<>();
+        String own = prefs(this).getString(PINNED, null);
+        // Also those whose program is not in the list now: it may come back.
+        if (own != null) paths.addAll(Arrays.asList(own.split("\n")));
+        else for (WindowsApps.App p : pinned()) paths.add(p.path);
+        paths.removeIf(p -> p.isEmpty() || p.equalsIgnoreCase(a.path));
+        if (on) paths.add(a.path);
+        prefs(this).edit().putString(PINNED, String.join("\n", paths)).apply();
+        fill();
     }
 
     /** What a program is listed under: a letter without its accent, or # for all that is not Latin. */
@@ -306,7 +394,8 @@ public final class AppsActivity extends Activity {
         v.setOrientation(LinearLayout.VERTICAL);
         v.setGravity(Gravity.CENTER_HORIZONTAL);
         v.setPadding(dp(2), dp(12), dp(2), dp(8));
-        v.addView(icon(a), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        int size = dp(phone ? 48 : 36);
+        v.addView(icon(a), new LinearLayout.LayoutParams(size, size));
         TextView t = text(12, ink);
         t.setText(a.name);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -334,20 +423,126 @@ public final class AppsActivity extends Activity {
         v.setBackground(touched());
         v.setOnClickListener(x -> startActivity(ProgramActivity.starter(this, a)));
         v.setOnLongClickListener(x -> {
+            if (phone) {
+                showMenu(v, a);
+                return true;
+            }
             ProgramActivity.pin(this, a.path, a.name, a.icon, ProgramActivity.starter(this, a));
             return true;
         });
         return v;
     }
 
+    private void showMenu(View at, WindowsApps.App a) {
+        boolean is = pinned().contains(a);
+        PopupMenu m = new PopupMenu(this, at);
+        m.getMenu().add(R.string.open_button).setOnMenuItemClickListener(i -> {
+            startActivity(ProgramActivity.starter(this, a));
+            return true;
+        });
+        m.getMenu().add(is ? R.string.apps_unpin : R.string.apps_pin).setOnMenuItemClickListener(i -> {
+            pin(a, !is);
+            return true;
+        });
+        m.getMenu().add(R.string.bar_shortcut).setOnMenuItemClickListener(i -> {
+            ProgramActivity.pin(this, a.path, a.name, a.icon, ProgramActivity.starter(this, a));
+            return true;
+        });
+        m.show();
+    }
+
     private ImageView icon(WindowsApps.App a) {
+        return icon(a.icon);
+    }
+
+    private ImageView icon(Bitmap picture) {
         ImageView i = new ImageView(this);
-        if (a.icon != null) i.setImageBitmap(a.icon);
+        if (picture != null) i.setImageBitmap(picture);
         else i.setImageResource(R.drawable.ic_launcher);
         return i;
     }
 
+    // ---- The programs that are open ----
+
+    private View openPrograms() {
+        open = new LinearLayout(this);
+        open.setPadding(dp(16), dp(8), dp(16), dp(8));
+        HorizontalScrollView all = new HorizontalScrollView(this);
+        all.setHorizontalScrollBarEnabled(false);
+        all.setContentDescription(getString(R.string.apps_open));
+        all.addView(open);
+        all.setVisibility(View.GONE);
+        return all;
+    }
+
+    private void showOpen() {
+        List<Session.Window> now = Session.get(this).openWindows();
+        StringBuilder s = new StringBuilder();
+        for (Session.Window w : now) s.append(w.hwnd).append(w.icon != null).append(w.title).append('\n');
+        if (s.toString().equals(opened)) return;
+        opened = s.toString();
+        open.removeAllViews();
+        for (Session.Window w : now) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(44));
+            p.setMarginEnd(dp(8));
+            open.addView(chip(w), p);
+        }
+        ((View) open.getParent()).setVisibility(now.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private View chip(Session.Window w) {
+        LinearLayout v = new LinearLayout(this);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(ink & 0xFFFFFF | 0x22000000), round(card, 12, line), null));
+        v.setPaddingRelative(dp(10), 0, 0, 0);
+        v.addView(icon(w.icon), new LinearLayout.LayoutParams(dp(24), dp(24)));
+        String name = w.title.isEmpty() ? w.file() : w.title;
+        TextView t = text(13, ink);
+        t.setText(name);
+        t.setSingleLine();
+        t.setMaxWidth(dp(130));
+        t.setPaddingRelative(dp(8), 0, 0, 0);
+        v.addView(t);
+        TextView x = text(18, faint);
+        x.setText("\u00d7");
+        x.setGravity(Gravity.CENTER);
+        x.setBackground(touched());
+        x.setContentDescription(getString(R.string.close) + ": " + name);
+        x.setOnClickListener(b -> close(w));
+        v.addView(x, new LinearLayout.LayoutParams(dp(44), -1));
+        v.setOnClickListener(b -> Session.get(this).bringUp(this, w.hwnd));
+        return v;
+    }
+
+    /** As with the button of its window: a program may ask first whether to save, and its question has to be seen. */
+    private void close(Session.Window w) {
+        Session s = Session.get(this);
+        if (s.link() == null) return;
+        s.link().closeWindow(w.hwnd);
+        main.postDelayed(() -> {
+            if (hasWindowFocus() && s.window(w.hwnd) == w) s.bringUp(this, w.hwnd);
+        }, 2000);
+    }
+
     // ---- What else is there ----
+
+    private View moreButton() {
+        ImageView b = symbol(R.drawable.ic_menu_more, ink);
+        b.setPadding(dp(12), dp(12), dp(12), dp(12));
+        b.setBackground(touched());
+        b.setContentDescription(getString(R.string.more));
+        b.setOnClickListener(v -> {
+            PopupMenu m = new PopupMenu(this, b);
+            m.getMenu().add(R.string.bar_phone).setCheckable(true).setChecked(true).setOnMenuItemClickListener(i -> {
+                setPhoneMode(this, false);
+                toDesktop();
+                finish();
+                return true;
+            });
+            m.show();
+        });
+        return b;
+    }
 
     private void toDesktop() {
         startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

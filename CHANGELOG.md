@@ -3,6 +3,7 @@
 ## 0.6.0 (not released yet)
 
 - **Dev-C++ shows what a program prints.** So does every console program that a 32-bit program starts in a console of its own ([#396](https://github.com/everettjf/PocketNT/issues/396)).
+- **Phone mode**: PocketNT can open with a home screen of large icons instead of the desktop, with the programs that are open below them. It is in the menu, below *More*.
 - **Dark colors like Windows'**: the app's own keyboard, touchpad and pages are neutral dark gray, no longer dark blue.
 
 ## 0.5.7

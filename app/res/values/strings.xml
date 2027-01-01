@@ -157,6 +157,7 @@
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_start_home">Start on the Home screen</string>
     <string name="bar_start_listed">Start among Android\'s apps</string>
+    <string name="bar_phone">Phone mode</string>
     <string name="bar_storage">Phone storage</string>
     <string name="bar_usb_optical">USB optical drive</string>
     <string name="usb_none">No USB optical drive found.</string>
@@ -315,6 +316,9 @@
     <string name="apps_desktop">Desktop</string>
     <string name="apps_off">Turn off Windows? What its programs have not saved is lost.</string>
     <string name="apps_none">The list of programs is made once the Windows desktop has started.</string>
+    <string name="apps_open">Open programs</string>
+    <string name="apps_pin">Pin</string>
+    <string name="apps_unpin">Unpin</string>
 
     <string name="bar_32">32-bit programs</string>
     <string name="add32_here">Windows can run 32-bit programs too now. What it needs for them is in the Windows file on this phone and takes %1$s of space.</string>

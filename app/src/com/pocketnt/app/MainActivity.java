@@ -56,6 +56,10 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state == null && toHome(getIntent())) {
+            finish();
+            return;
+        }
         KeyboardLayouts.ensureDefaults(this);
         turn();
         boolean fresh = state == null && !session.running();
@@ -287,6 +291,7 @@ public final class MainActivity extends PanelActivity {
         });
         barButton(R.string.bar_start_home, R.drawable.ic_menu_programs, () -> ProgramActivity.pinApps(this));
         addStartSwitch();
+        barButton(R.string.bar_phone, R.drawable.ic_external_phone, this::toPhoneMode);
         View storage = barButton(R.string.bar_storage, R.drawable.ic_menu_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
@@ -432,6 +437,20 @@ public final class MainActivity extends PanelActivity {
         return card;
     }
 
+    /** In phone mode the app's icon leads to the home screen; the desktop's card and "Desktop" there still lead here. */
+    private boolean toHome(Intent i) {
+        if (!AppsActivity.phoneMode(this) || !session.kernel.installed() || setup != null) return false;
+        if (!Intent.ACTION_MAIN.equals(i.getAction()) || !i.hasCategory(Intent.CATEGORY_LAUNCHER)) return false;
+        if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        startActivity(AppsActivity.home(this));
+        return true;
+    }
+
+    private void toPhoneMode() {
+        AppsActivity.setPhoneMode(this, true);
+        startActivity(AppsActivity.home(this));
+    }
+
     /** Whether Start has an icon among Android's apps. */
     private void addStartSwitch() {
         startSwitch = barButton(R.string.bar_start_listed, R.drawable.ic_menu_programs, () -> {
@@ -575,6 +594,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (toHome(intent)) return;
         setIntent(intent);
         if (panel == null) return;  // still setting up
         String program = program(intent);

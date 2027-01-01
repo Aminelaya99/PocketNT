@@ -148,6 +148,7 @@
     <string name="bar_shortcut">Ajouter à l\'écran d\'accueil</string>
     <string name="bar_start_home">Démarrer sur l\'écran d\'accueil</string>
     <string name="bar_start_listed">Démarrer parmi les applis d’Android</string>
+    <string name="bar_phone">Mode téléphone</string>
     <string name="bar_storage">Stockage du téléphone</string>
     <string name="bar_again">Réinstaller Windows</string>
     <string name="bar_log">Journal</string>
@@ -293,6 +294,9 @@
     <string name="apps_desktop">Bureau</string>
     <string name="apps_off">Arrêter Windows ? Ce qui n\'est pas enregistré dans ses programmes sera perdu.</string>
     <string name="apps_none">La liste des programmes est créée une fois le Bureau de Windows démarré.</string>
+    <string name="apps_open">Programmes ouverts</string>
+    <string name="apps_pin">Épingler</string>
+    <string name="apps_unpin">Désépingler</string>
 
     <string name="bar_32">Programmes 32 bits</string>
     <string name="add32_here">Windows peut maintenant exécuter aussi les programmes 32 bits. Ce qu\'il lui faut se trouve dans le fichier de Windows sur ce téléphone et occupe %1$s.</string>
