@@ -1,5 +1,6 @@
 #include "files.hpp"
 
+#include "appx.hpp"
 #include "programs.hpp"
 #include "texts.hpp"
 
@@ -179,7 +180,8 @@ int open(const wchar_t *what) {
             CoUninitialize();
             return 0;
         }
-    } else if (const std::wstring type = registered(what); !type.empty() && start_as(type, what)) {
+    } else if (one_of(what, L".msix .appx .msixbundle .appxbundle ")) return package(what);
+    else if (const std::wstring type = registered(what); !type.empty() && start_as(type, what)) {
         CoUninitialize();
         return 0;
     }
@@ -642,9 +644,10 @@ bool check_archive_safe(const std::wstring &sevenz, const std::wstring &archive,
     return true;
 }
 
-bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &dest) {
+bool run_7z_extract(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &dest, const wchar_t *only = nullptr) {
     if (!ensure_dir(dest)) return false;
     std::wstring cmd = quoted(sevenz.c_str()) + L" x -y -p\"\" -o" + quoted(dest.c_str()) + L" " + quoted(archive.c_str());
+    if (only) cmd += L" " + quoted(only);
     STARTUPINFOW si{};
     si.cb = sizeof si;
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -731,7 +734,29 @@ int archive_payload_tier(const std::wstring &low_path, const wchar_t *file_name)
     return 1;
 }
 
-// The installers made with Squirrel have the program in a NuGet package, where names have %20 for a space and %40 for @.
+// The installers made with Squirrel have the program in a NuGet package, and apps come in packages of the same kind: names there
+// have %20 for a space and %40 for @, and other letters byte by byte, in UTF-8.
+std::wstring unescaped(const std::wstring &name) {
+    std::string bytes;
+    for (size_t i = 0; i < name.size(); ++i) {
+        if (name[i] == L'%' && i + 2 < name.size() && iswxdigit(name[i + 1]) && iswxdigit(name[i + 2])) {
+            const char c = static_cast<char>(wcstoul(name.substr(i + 1, 2).c_str(), nullptr, 16));
+            // Only what can be in a name: nothing may leave its folder this way.
+            if ((c >= 0 && c < ' ') || c == 0x7F || (c > 0 && strchr("\\/:*?\"<>|", c))) return {};
+            bytes += c;
+            i += 2;
+            continue;
+        }
+        char c[8];
+        const int pair = IS_HIGH_SURROGATE(name[i]) && i + 1 < name.size() ? 2 : 1;
+        bytes.append(c, static_cast<size_t>(WideCharToMultiByte(CP_UTF8, 0, &name[i], pair, c, sizeof c, nullptr, nullptr)));
+        i += static_cast<size_t>(pair - 1);
+    }
+    wchar_t real[MAX_PATH];
+    const int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(bytes.size()), real, MAX_PATH);
+    return n > 0 ? std::wstring(real, static_cast<size_t>(n)) : L"";
+}
+
 void unescape_names(const std::wstring &dir) {
     std::vector<std::pair<std::wstring, bool>> names;
     WIN32_FIND_DATAW fd{};
@@ -745,21 +770,7 @@ void unescape_names(const std::wstring &dir) {
     FindClose(h);
     for (const auto &[name, folder] : names) {
         if (folder) unescape_names(dir + L"\\" + name);
-        std::wstring real;
-        for (size_t i = 0; i < name.size(); ++i) {
-            if (name[i] != L'%' || i + 2 >= name.size() || !iswxdigit(name[i + 1]) || !iswxdigit(name[i + 2])) {
-                real += name[i];
-                continue;
-            }
-            const wchar_t c = static_cast<wchar_t>(wcstoul(name.substr(i + 1, 2).c_str(), nullptr, 16));
-            // Only what can be in a name: nothing may leave its folder this way.
-            if (c < L' ' || c > L'~' || wcschr(L"\\/:*?\"<>|", c)) {
-                real.clear();
-                break;
-            }
-            real += c;
-            i += 2;
-        }
+        const std::wstring real = name.find(L'%') == std::wstring::npos ? name : unescaped(name);
         if (!real.empty() && real != name && real != L"." && real != L"..")
             MoveFileExW(long_path(dir + L"\\" + name).c_str(), long_path(dir + L"\\" + real).c_str(), 0);
     }
@@ -998,6 +1009,54 @@ int pick_candidate(const std::wstring &staging, const std::vector<Candidate> &fo
     return st.choice;
 }
 
+// 7-Zip, which the app may have downloaded beside its other programs (Programs.java) and not installed yet.
+std::wstring seven_zip() {
+    const auto find = [] { return installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip"}); };
+    if (std::wstring there = find(); !there.empty()) return there;
+    std::wstring get = env_path(L"%ProgramData%\\PocketNT\\7zip.exe"), line = quoted(get.c_str()) + L" /S";
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    if (PathFileExistsW(get.c_str()) && CreateProcessW(get.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, 120000);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        DeleteFileW(get.c_str());
+    }
+    return find();
+}
+
+// Never delete an existing %LocalAppData%\Programs\<name> folder — pick a free sibling name instead.
+std::wstring free_folder(const std::wstring &wanted) {
+    if (GetFileAttributesW(wanted.c_str()) == INVALID_FILE_ATTRIBUTES) return wanted;
+    for (int n = 2; n < 1000; ++n) {
+        std::wstring candidate = wanted + L" (" + std::to_wstring(n) + L")";
+        if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) return candidate;
+    }
+    return wanted;
+}
+
+// Whether a file can have it, without what Windows would leave out at its end.
+bool good_name(std::wstring &name) {
+    while (!name.empty() && (name.back() == L' ' || name.back() == L'.')) name.pop_back();
+    return !name.empty() && name.size() <= 60 && name.find_first_of(L"\\/:*?\"<>|\t\r\n") == std::wstring::npos;
+}
+
+void into_start(const std::wstring &exe, const std::wstring &name) {
+    const std::wstring start_dir = env_path(L"%AppData%") + L"\\Microsoft\\Windows\\Start Menu\\Programs";
+    SHCreateDirectoryExW(nullptr, start_dir.c_str(), nullptr);
+    IShellLinkW *sl = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) return;
+    sl->SetPath(exe.c_str());
+    sl->SetWorkingDirectory(dir_of(exe).c_str());
+    IPersistFile *pf = nullptr;
+    if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf)))) {
+        pf->Save((start_dir + L"\\" + name + L".lnk").c_str(), TRUE);
+        pf->Release();
+    }
+    sl->Release();
+}
+
 }  // namespace
 
 // Extracts an x86/x64 installer (such as an NSIS/Electron package containing $PLUGINSDIR\app-arm64.7z)
@@ -1019,22 +1078,7 @@ int unpack(const wchar_t *installer) {
     if (low_own.rfind(low_temp, 0) == 0) find_arm64_exes(own, low_own, 0, low_app, found);
     const bool unpacked_there = !found.empty();
 
-    const auto find_7zip = [] { return installed(L"7z.exe", {L"%ProgramFiles%\\7-Zip"}); };
-    std::wstring sevenz = find_7zip();
-    if (sevenz.empty()) {
-        // The app has downloaded it beside its other programs (Programs.java).
-        std::wstring get = env_path(L"%ProgramData%\\PocketNT\\7zip.exe"), line = quoted(get.c_str()) + L" /S";
-        STARTUPINFOW si{};
-        si.cb = sizeof si;
-        PROCESS_INFORMATION pi{};
-        if (PathFileExistsW(get.c_str()) && CreateProcessW(get.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-            WaitForSingleObject(pi.hProcess, 120000);
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-            DeleteFileW(get.c_str());
-        }
-        sevenz = find_7zip();
-    }
+    const std::wstring sevenz = seven_zip();
     std::vector<std::wstring> made;  // folders for what was in archives
     if (!unpacked_there) {
         if (sevenz.empty()) return stop(installer, text_of(Text::NoZip));
@@ -1123,17 +1167,7 @@ int unpack(const wchar_t *installer) {
     const std::wstring app_src_dir = program_folder(best, top);
     if (is_helper_exe(lower_copy(app_name))) app_name = stem_of(best);  // "setup" says nothing
     const std::wstring programs_root = env_path(L"%LocalAppData%") + L"\\Programs";
-    std::wstring install_dir = programs_root + L"\\" + app_name;
-    // Never delete an existing %LocalAppData%\Programs\<name> folder — pick a free sibling name instead.
-    if (GetFileAttributesW(install_dir.c_str()) != INVALID_FILE_ATTRIBUTES) {
-        for (int n = 2; n < 1000; ++n) {
-            std::wstring candidate = programs_root + L"\\" + app_name + L" (" + std::to_wstring(n) + L")";
-            if (GetFileAttributesW(candidate.c_str()) == INVALID_FILE_ATTRIBUTES) {
-                install_dir = std::move(candidate);
-                break;
-            }
-        }
-    }
+    const std::wstring install_dir = free_folder(programs_root + L"\\" + app_name);
     std::wstring target_exe = install_dir + best.substr(app_src_dir.size());
     bool moved = false;
     if (!unpacked_there) {
@@ -1163,26 +1197,160 @@ int unpack(const wchar_t *installer) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     // Add a Start Menu shortcut so the user can launch the unpacked program again later.
     if (target_exe != best) {
-        const std::wstring start_dir = env_path(L"%AppData%") + L"\\Microsoft\\Windows\\Start Menu\\Programs";
-        SHCreateDirectoryExW(nullptr, start_dir.c_str(), nullptr);
         // Many browsers are a chrome.exe, so the name is what the program calls itself, where that can be one of a file.
         std::wstring name = programs::description(target_exe);
-        while (!name.empty() && (name.back() == L' ' || name.back() == L'.')) name.pop_back();
-        if (name.empty() || name.size() > 60 || name.find_first_of(L"\\/:*?\"<>|\t\r\n") != std::wstring::npos) name = stem_of(target_exe);
-        std::wstring lnk = start_dir + L"\\" + name + L".lnk";
-        IShellLinkW *sl = nullptr;
-        if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&sl)))) {
-            sl->SetPath(target_exe.c_str());
-            sl->SetWorkingDirectory(dir_of(target_exe).c_str());
-            IPersistFile *pf = nullptr;
-            if (SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf)))) {
-                pf->Save(lnk.c_str(), TRUE);
-                pf->Release();
-            }
-            sl->Release();
-        }
+        if (!good_name(name)) name = stem_of(target_exe);
+        into_start(target_exe, name);
     }
     const bool ok = start(target_exe, L"", target_exe.c_str());
+    CoUninitialize();
+    return ok ? 0 : 1;
+}
+
+// ---- Packages of apps ----
+
+namespace {
+
+std::string content(const std::wstring &path) {
+    HANDLE f = CreateFileW(long_path(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    LARGE_INTEGER size{};
+    std::string s;
+    DWORD got = 0;
+    if (GetFileSizeEx(f, &size) && size.QuadPart < 4 << 20) {
+        s.resize(static_cast<size_t>(size.QuadPart));
+        if (!ReadFile(f, s.data(), static_cast<DWORD>(s.size()), &got, nullptr)) got = 0;
+    }
+    CloseHandle(f);
+    s.resize(got);
+    return s;
+}
+
+bool inside(const std::wstring &path) {
+    return !path.empty() && path[0] != L'\\' && path[0] != L'/' && path.find(L':') == std::wstring::npos && path.find(L"..") == std::wstring::npos;
+}
+
+// Windows' own small window with a bar. It takes some minutes to unpack a large program, and without a word it would be opened again.
+struct Busy {
+    IProgressDialog *d = nullptr;
+    explicit Busy(const wchar_t *name) {
+        if (FAILED(CoCreateInstance(CLSID_ProgressDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IProgressDialog, reinterpret_cast<void **>(&d)))) return;
+        d->SetTitle(name);
+        d->SetLine(1, text_of(Text::Installing), FALSE, nullptr);
+        d->StartProgressDialog(nullptr, nullptr, PROGDLG_NORMAL | PROGDLG_MARQUEEPROGRESS | PROGDLG_NOCANCEL | PROGDLG_NOMINIMIZE, nullptr);
+    }
+    Busy(const Busy &) = delete;
+    ~Busy() { stop(); }
+    void stop() {
+        if (!d) return;
+        d->StopProgressDialog();
+        d->Release();
+        d = nullptr;
+    }
+};
+
+// Takes an archive apart, `only` one file of it if that is not empty. What is wrong with it, or nullptr.
+const wchar_t *take_apart(const std::wstring &sevenz, const std::wstring &archive, const std::wstring &to, const wchar_t *only, std::wstring &reason) {
+    HANDLE lock = lock_archive_read(archive);
+    if (lock == INVALID_HANDLE_VALUE) return text_of(Text::NotRead);
+    ULONGLONG bytes = 0;
+    size_t entries = 0;
+    const bool safe = check_archive_safe(sevenz, archive, to, kMaxExtractBytes, kMaxArchiveEntries, bytes, entries, reason);
+    const bool ok = safe && run_7z_extract(sevenz, archive, to, only);
+    CloseHandle(lock);
+    return ok ? nullptr : safe ? text_of(Text::NotUnpacked) : reason.c_str();
+}
+
+}  // namespace
+
+// Windows' own way for packages needs its app platform, which does not run here. But the package of a desktop program is an archive
+// with that program, and most such programs also run without being a package. Those made for the platform itself do not.
+int package(const wchar_t *file) {
+    SetProcessDPIAware();
+    HANDLE one = CreateMutexW(nullptr, TRUE, (L"Local\\PocketNT.Package." + lower_copy(PathFindFileNameW(file))).c_str());
+    if (!one || GetLastError() == ERROR_ALREADY_EXISTS) return 1;
+    // Archives begin with PK. The Store's encrypted packages do not, and only it has their keys.
+    {
+        HANDLE f = CreateFileW(long_path(file).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return stop(file, text_of(Text::NotRead));
+        char head[4] = {};
+        DWORD got = 0;
+        ReadFile(f, head, sizeof head, &got, nullptr);
+        CloseHandle(f);
+        if (!memcmp(head, "EXPH", 4) || !memcmp(head, "EXBH", 4)) return stop(file, text_of(Text::StoreOnly));
+        if (memcmp(head, "PK", 2)) return stop(file, text_of(Text::NotRead));
+    }
+    const std::wstring sevenz = seven_zip();
+    if (sevenz.empty()) return stop(file, text_of(Text::NoZip));
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+
+    // Beside where it goes, so that it can be moved there, and with a short path.
+    const std::wstring root = env_path(L"%LocalAppData%") + L"\\Programs", staging = root + L"\\.installing-" + std::to_wstring(GetCurrentProcessId()),
+                       outer = staging + L"\\bundle", app = staging + L"\\app";
+    remove_tree(staging);
+    Busy busy(stem_of(file).c_str());
+    const auto fail = [&](const wchar_t *why) {
+        busy.stop();
+        remove_tree(staging);
+        return stop(file, why);
+    };
+    std::wstring from = file, reason;
+    if (one_of(file, L".msixbundle .appxbundle ")) {
+        constexpr wchar_t kBundle[] = L"AppxMetadata\\AppxBundleManifest.xml";
+        if (const wchar_t *why = take_apart(sevenz, file, outer, kBundle, reason)) return fail(why);
+        SYSTEM_INFO computer;
+        GetNativeSystemInfo(&computer);
+        const std::wstring best = appx::choose(content(outer + L"\\" + kBundle), computer.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64);
+        if (!inside(best) || best.find_first_of(L"*?\"") != std::wstring::npos) return fail(text_of(Text::Nothing));
+        if (const wchar_t *why = take_apart(sevenz, file, outer, best.c_str(), reason)) return fail(why);
+        from = outer + L"\\" + best;
+    }
+    // Its manifest first: what cannot run need not be unpacked.
+    constexpr wchar_t kManifest[] = L"AppxManifest.xml";
+    if (const wchar_t *why = take_apart(sevenz, from, app, kManifest, reason)) return fail(why);
+    appx::Package is;
+    if (!appx::read(content(app + L"\\" + kManifest), is)) return fail(text_of(Text::NotRead));
+    if (is.apps.empty() || is.needs_framework) return fail(text_of(is.other_apps || is.needs_framework ? Text::NeedsPlatform : Text::Nothing));
+    if (const wchar_t *why = take_apart(sevenz, from, app, nullptr, reason)) return fail(why);
+    unescape_names(app);
+    remove_tree(outer);
+    for (const appx::App &a : is.apps)
+        if (!inside(a.executable) || GetFileAttributesW(long_path(app + L"\\" + a.executable).c_str()) == INVALID_FILE_ATTRIBUTES)
+            return fail(text_of(Text::NotUnpacked));
+    for (const wchar_t *own : {L"AppxBlockMap.xml", L"AppxSignature.p7x", L"[Content_Types].xml"}) DeleteFileW((app + L"\\" + own).c_str());
+    remove_tree(app + L"\\AppxMetadata");
+
+    std::wstring name = is.name;
+    if (!good_name(name)) name = is.apps.front().name;
+    if (!good_name(name)) name = is.id.substr(is.id.rfind(L'.') + 1);
+    if (!good_name(name)) name = L"App";
+    // Another version of the same app is replaced, and nothing else is.
+    std::wstring to = root + L"\\" + name, old;
+    for (int n = 1; n < 1000; ++n) {
+        const std::wstring there = n == 1 ? to : root + L"\\" + name + L" (" + std::to_wstring(n) + L")";
+        if (GetFileAttributesW(there.c_str()) == INVALID_FILE_ATTRIBUTES) break;
+        appx::Package before;
+        if (!appx::read(content(there + L"\\" + kManifest), before) || before.id != is.id || before.publisher != is.publisher) continue;
+        to = there;
+        old = staging + L"\\old";
+        if (!MoveFileExW(to.c_str(), old.c_str(), 0)) return fail(text_of(Text::InUse));
+        break;
+    }
+    if (old.empty()) to = free_folder(to);
+    if (!MoveFileExW(app.c_str(), to.c_str(), 0)) {
+        if (!old.empty()) MoveFileExW(old.c_str(), to.c_str(), 0);
+        return fail(text_of(Text::NotCopied));
+    }
+    remove_tree(staging);
+    for (appx::App &a : is.apps) {
+        const std::wstring exe = to + L"\\" + a.executable;
+        if (is.apps.size() == 1) a.name = PathFindFileNameW(to.c_str());  // another app may have the same name
+        else if (!good_name(a.name)) a.name = stem_of(exe);
+        into_start(exe, a.name);
+    }
+    busy.stop();
+    const std::wstring first = to + L"\\" + is.apps.front().executable;
+    const bool ok = start(first, L"", first.c_str());
     CoUninitialize();
     return ok ? 0 : 1;
 }

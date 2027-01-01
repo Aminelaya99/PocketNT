@@ -132,7 +132,7 @@ tiles: programs to install, the keyboard, the mouse, the display, keeping the sc
 ## Programs
 
 Download programs with Edge, or on the phone, and open them as on a PC. Take the ARM64 version where there is one, else the one for x64.
-32-bit programs run too, since 0.2.5. [Programs that work](programs.md) says what to get.
+32-bit programs run too, since 0.2.5, and so do [desktop programs in `.msix` packages](programs.md#packages-of-apps), since 0.6.0. [Programs that work](programs.md) says what to get.
 
 ## Start, without the desktop
 

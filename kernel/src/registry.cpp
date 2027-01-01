@@ -1589,6 +1589,19 @@ static void fix_software_classes() {
         set_sz(ensure(ensure(ensure(*package, u"shell", false), u"Open", false), u"command", false), u"",
                u"\"%SystemRoot%\\System32\\pntshell.exe\" msi \"%1\" %*", reg::REG_EXPAND_SZ);
 
+    // Packages of apps: Windows leaves them to an app of its own, which needs the app platform. Our shell installs the desktop programs
+    // among them (shell/files.cpp).
+    RegNode& package = ensure(*classes, u"PocketNT.Package", false);
+    set_sz(package, u"", u"App package");
+    set_sz(ensure(package, u"DefaultIcon", false), u"", u"%SystemRoot%\\system32\\msiexec.exe", reg::REG_EXPAND_SZ);
+    set_sz(ensure(ensure(ensure(package, u"shell", false), u"open", false), u"command", false), u"",
+           u"\"%SystemRoot%\\System32\\pntshell.exe\" package \"%1\"", reg::REG_EXPAND_SZ);
+    for (const char16_t* ext : {u".msix", u".appx", u".msixbundle", u".appxbundle"}) {
+        RegNode& e = ensure(*classes, ext, false);
+        set_sz(e, u"", package.name);
+        drop_key(e, u"OpenWithProgids");
+    }
+
     // Every file can go to Android's programs, from its menu. What no program here opens goes there right away.
     auto text_of = [](Text t) { return text_in(g_config.lcid, t); };
     auto to_android = [&](RegNode& type, const char16_t* key, const char16_t* verb, const char16_t* title) -> RegNode& {

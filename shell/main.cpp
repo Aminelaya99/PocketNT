@@ -359,6 +359,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR line, int) {
     if (args && count == 3 && !wcscmp(args[1], L"open")) return files::open(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"with")) return files::open_with(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"unpack")) return files::unpack(args[2]);
+    if (args && count == 3 && !wcscmp(args[1], L"package")) return files::package(args[2]);
     if (args && count == 3 && !wcscmp(args[1], L"mount")) return files::mount(args[2]);  // a disc image
     if (args && count >= 3 && !wcscmp(args[1], L"msi")) return packages::install(args[2]);  // msi PATH, and what msiexec.exe takes
     if (args && count == 3 && !wcscmp(args[1], L"view")) return viewer::run(args[2]);

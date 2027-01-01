@@ -198,6 +198,19 @@ The installer of a 64-bit program is often a 32-bit program (x86). Since 0.2.5 t
 7-Zip also opens many installers. A program that was unpacked has no entry in Start: use *Show more options* → *Send to* →
 *Desktop (create shortcut)* on its `.exe`.
 
+### Packages of apps
+
+From 0.6.0 on, an `.msix`, `.appx`, `.msixbundle` or `.appxbundle` opens with a double tap, if it has a desktop program in it. Many makers offer such packages beside their
+installers. PocketNT takes the one for the phone's processor out of a bundle, unpacks it with 7-Zip into `%LocalAppData%\Programs`, puts it into Start, and starts it. Open a newer package to
+update it; to remove it, delete its folder and its entry in Start.
+
+The program runs as if it were no package. What only packages have is missing: updates by themselves, types of files that they open, and functions of Windows that ask for the package's identity.
+**Windows checks the signature of a package and PocketNT does not**, just as with an `.exe`: take packages only from their makers.
+
+What does not work are apps made for the app platform itself, those that need the Windows App Runtime as a package of its own, and what the Store has encrypted. PocketNT says so.
+
+### Without the 32-bit part
+
 As long as the 32-bit part of Windows is not there, PocketNT offers *Take out the program* instead: it unpacks the 64-bit program in the
 installer and puts it into Start. That is tested with Firefox, Helium and Notepad++. It cannot take programs out of installers made with
 Inno Setup, such as Telegram's, and says so.
@@ -229,6 +242,6 @@ these libraries has it in `C:\Windows\System32`.
 | [Smooth](https://github.com/fursonek/smooth) 0.6.0 | starts, but draws wrongly: it is made with parts of Windows.UI.Composition that come [later](roadmap.md) |
 | Programs that need OpenGL 4 | PocketNT has OpenGL up to 3.3 |
 | [PuwBar](https://github.com/erikpuw/puwbar) 1.0.35 | installs, but has nothing to change: it works inside Windows' own taskbar, and PocketNT has [one of its own](use.md#start-and-the-taskbar) |
-| Settings, the Store and other packaged apps | need Windows' package platform and XAML, which come [later](roadmap.md#later) |
+| Settings, the Store, and apps made for the app platform | desktop programs in [packages](#packages-of-apps) do work. These need Windows' package platform and XAML, which come [later](roadmap.md#later) |
 | Remote Desktop Connection | it asks for the password in a window made with XAML |
 | Programs with a driver, such as virtual machines and some VPNs | drivers run in Windows' kernel, and there is none. An installer can add a signed one to Windows' store, but one that also starts it stops there |

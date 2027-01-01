@@ -1,0 +1,6 @@
+.msix=PocketNT.Package
+.appx=PocketNT.Package
+.msixbundle=PocketNT.Package
+.appxbundle=PocketNT.Package
+PocketNT.Package="%SystemRoot%\System32\pntshell.exe" package "%1"
+[exit 0]

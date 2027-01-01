@@ -21,3 +21,7 @@ TEXT_(NoDisc, u"このファイルは、読み取り可能なディスク イメ
 TEXT_(DiscFull, u"このディスクのファイル一覧を作成するための空き容量が足りません。")
 TEXT_(Recent, u"最近追加されたもの")
 TEXT_(Middle, u"アイコンを中央に表示")
+TEXT_(Installing, u"インストールしています...")
+TEXT_(NeedsPlatform, u"このアプリは Windows のアプリ プラットフォーム用で、PocketNT はまだ対応していません。デスクトップ版（.exe、.msi、.zip）を探してください。")
+TEXT_(StoreOnly, u"このパッケージは Microsoft Store 用に暗号化されており、Store からのみインストールできます。")
+TEXT_(InUse, u"このアプリは開いています。先に閉じてから、もう一度インストールしてください。")
